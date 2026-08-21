@@ -164,11 +164,13 @@ class AnswerPanel(QWidget):
         scroll.setWidget(container)
 
         self._save_button = QPushButton("保存", self)
+        self._save_button.setObjectName("saveButton")
         self._save_button.setToolTip("保存全部题目的标注结果")
-        self._save_button.clicked.connect(self.save_requested)
+        self._save_button.clicked.connect(self._on_save_clicked)
         self._submit_button = QPushButton("提交", self)
+        self._submit_button.setObjectName("submitButton")
         self._submit_button.setToolTip("保存全部题目并提交任务")
-        self._submit_button.clicked.connect(self.submit_requested)
+        self._submit_button.clicked.connect(self._on_submit_clicked)
 
         button_bar = QHBoxLayout()
         button_bar.setContentsMargins(8, 0, 8, 8)
@@ -212,6 +214,32 @@ class AnswerPanel(QWidget):
                     if edit is not None and edit.toPlainText():
                         out[field.label] = edit.toPlainText()
         return out
+
+    def _on_save_clicked(self) -> None:
+        self._run_busy(self._save_button, "保存中…", self.save_requested)
+
+    def _on_submit_clicked(self) -> None:
+        self._run_busy(self._submit_button, "提交中…", self.submit_requested)
+
+    def _run_busy(
+        self, button: QPushButton, busy_text: str, signal: Signal
+    ) -> None:
+        """Disable both action buttons and show busy text while the signal runs.
+
+        The signal chain (save/submit) executes synchronously on the GUI thread,
+        so the busy state covers the entire operation and is reverted afterwards.
+        """
+        original_text = button.text()
+        self._save_button.setEnabled(False)
+        self._submit_button.setEnabled(False)
+        button.setText(busy_text)
+        button.repaint()
+        try:
+            signal.emit()
+        finally:
+            button.setText(original_text)
+            self._save_button.setEnabled(True)
+            self._submit_button.setEnabled(True)
 
     def _build_control(self, field: AnswerField) -> QWidget:
         if field.component_name == COMPONENT_RADIO:

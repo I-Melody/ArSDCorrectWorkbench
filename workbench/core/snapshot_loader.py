@@ -7,6 +7,7 @@ from pathlib import Path
 
 from app_paths import snapshots_dir
 from workbench.core.loader import extract_origin, parse_subtask_data
+from workbench.core.logger import get_logger
 from workbench.core.schema import TaskScheme
 from workbench.core.taskpack import TaskPack
 
@@ -32,7 +33,8 @@ def _entries(snapshot_dir: Path) -> list[dict]:
         return []
     try:
         raw = json.loads(network_file.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+    except (json.JSONDecodeError, OSError) as exc:
+        get_logger().info(f"快照 network.json 解析失败: {exc}")
         return []
     return raw if isinstance(raw, list) else []
 
@@ -48,7 +50,8 @@ def _find_data(entries: list[dict], url_fragment: str, method: str) -> dict | No
             continue
         try:
             payload = json.loads(body)
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as exc:
+            get_logger().info(f"快照网络记录 body 解析失败: {exc}")
             continue
         data = payload.get("data")
         if isinstance(data, dict):
@@ -84,6 +87,7 @@ def latest_origin() -> str:
         return ""
     try:
         raw = json.loads(meta_file.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+    except (json.JSONDecodeError, OSError) as exc:
+        get_logger().info(f"快照 meta.json 解析失败: {exc}")
         return ""
     return extract_origin(raw.get("url", ""))

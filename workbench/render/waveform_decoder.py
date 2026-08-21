@@ -8,6 +8,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QUrl, Signal
 
+from workbench.core.logger import get_logger
+
 try:
     from PySide6.QtMultimedia import QAudioDecoder, QAudioFormat
 
@@ -26,12 +28,14 @@ def load_peaks(local_path: str) -> list[float] | None:
         return None
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+    except (json.JSONDecodeError, OSError) as exc:
+        get_logger().info(f"波形峰值缓存读取失败: {exc}")
         return None
     if isinstance(raw, list) and raw:
         try:
             return [float(x) for x in raw]
-        except (TypeError, ValueError):
+        except (TypeError, ValueError) as exc:
+            get_logger().info(f"波形峰值缓存格式无效: {exc}")
             return None
     return None
 
@@ -41,8 +45,8 @@ def save_peaks(local_path: str, peaks: list[float]) -> None:
         peaks_cache_path(local_path).write_text(
             json.dumps(peaks, ensure_ascii=False), encoding="utf-8"
         )
-    except OSError:
-        pass
+    except OSError as exc:
+        get_logger().info(f"波形峰值缓存写入失败: {exc}")
 
 
 class WaveformDecoder(QObject):

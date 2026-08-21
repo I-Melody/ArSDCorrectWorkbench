@@ -10,8 +10,8 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from workbench import bridge
 from workbench.core.schema import TaskScheme, serialize_mark_result
 from workbench.core.taskpack import TaskPack
+from workbench.session import get_session_manager
 
-_SESSION_URL = "/api/v1/label/center/{subtask_id}/session"
 _SAVE_URL = "/api/v1/label/center/subTask/{subtask_id}/data"
 _COMMIT_URL = "/api/v1/label/center/subTask/{subtask_id}/commit"
 
@@ -33,6 +33,7 @@ def save_answer(
     mark_result = serialize_mark_result(scheme, merged)
 
     subtask_id = _subtask_id(pack)
+    get_session_manager().ensure(subtask_id)  # 保存前确保会话有效，避免 403
 
     item = dict(pack.raw)
     if not item.get("subTaskId"):
@@ -50,27 +51,16 @@ def save_answer(
 
 
 def commit_task(view: QWebEngineView, base_url: str, pack: TaskPack) -> None:
-    """Finalize the task: create a session, then commit with its ``Labelsessionid``."""
+    """Finalize the task: reuse the session, then commit with its ``Labelsessionid``."""
     subtask_id = _subtask_id(pack)
-    session_id = _ensure_session(view, base_url, subtask_id)
+    session_id = get_session_manager().ensure(subtask_id)
     bridge.post_json(
         view,
         _abs(base_url, _COMMIT_URL.format(subtask_id=subtask_id)),
         {"subTaskId": subtask_id},
         headers={"Labelsessionid": session_id},
     )
-
-
-def _ensure_session(view: QWebEngineView, base_url: str, subtask_id: str) -> str:
-    response = bridge.post_form(
-        view,
-        _abs(base_url, _SESSION_URL.format(subtask_id=subtask_id)),
-        {"subTaskId": subtask_id},
-    )
-    session_id = response.get("data") if isinstance(response, dict) else None
-    if not isinstance(session_id, str) or not session_id:
-        raise RuntimeError("创建会话失败")
-    return session_id
+    get_session_manager().clear(subtask_id)
 
 
 def _abs(base_url: str, path: str) -> str:

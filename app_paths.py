@@ -21,6 +21,11 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parent
 
 
+def data_dir() -> Path:
+    """每用户应用数据目录（设置/缓存/浏览器登录态，始终在用户主目录下）。"""
+    return _APP_DATA
+
+
 def js_dir() -> Path:
     """捆绑的 JS 注入脚本目录（只读）。"""
     if is_frozen():

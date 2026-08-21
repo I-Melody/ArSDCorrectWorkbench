@@ -6,6 +6,8 @@ import json
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
+from workbench.core.logger import get_logger
+
 DEFAULT_SETTINGS_PATH = Path.home() / ".sd_workbench" / "settings.json"
 
 
@@ -33,7 +35,8 @@ class SettingsStore:
             return AppSettings()
         try:
             raw = json.loads(self._path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
+        except (json.JSONDecodeError, OSError) as exc:
+            get_logger().info(f"设置文件读取失败，使用默认设置: {exc}")
             return AppSettings()
         if not isinstance(raw, dict):
             return AppSettings()

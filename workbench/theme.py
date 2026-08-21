@@ -218,6 +218,23 @@ QCheckBox::indicator:checked {{
     border: 1px solid {ACCENT};
 }}
 
+/* Save / submit action buttons */
+#saveButton, #submitButton {{
+    background: {ACCENT};
+    color: #ffffff;
+    border: none;
+    border-radius: 4px;
+    padding: 6px 18px;
+    min-width: 76px;
+}}
+#saveButton:hover, #submitButton:hover {{
+    background: {ACCENT_HOVER};
+}}
+#saveButton:disabled, #submitButton:disabled {{
+    background: {SURFACE_HOVER};
+    color: {TEXT_MUTED};
+}}
+
 #browserStatus {{
     color: {TEXT_MUTED};
     padding: 4px 10px;

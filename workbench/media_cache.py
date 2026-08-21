@@ -9,6 +9,8 @@ from urllib.parse import urlparse
 from PySide6.QtCore import QFile, QIODevice, QObject, QUrl, Signal
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
+from workbench.core.logger import get_logger
+
 CACHE_DIR = Path.home() / ".sd_workbench" / "video_cache"
 MAX_CACHE_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB
 
@@ -116,8 +118,8 @@ class VideoCache(QObject):
                 try:
                     path.unlink()
                     removed += 1
-                except OSError:
-                    pass
+                except OSError as exc:
+                    get_logger().info(f"清空缓存时跳过被占用文件: {path.name} ({exc})")
         return removed
 
     def prune(self, limit_bytes: int | None = None) -> int:
@@ -135,8 +137,13 @@ class VideoCache(QObject):
         for video in videos:
             if total <= limit:
                 break
-            size = video.stat().st_size
-            video.unlink(missing_ok=True)
+            try:
+                size = video.stat().st_size
+                video.unlink()
+            except OSError as exc:
+                # 文件正被占用（播放器等），跳过，留待下次清理
+                get_logger().info(f"清理缓存时跳过被占用文件: {video.name} ({exc})")
+                continue
             video.with_suffix(".peaks.json").unlink(missing_ok=True)
             total -= size
             removed += 1
@@ -155,8 +162,8 @@ class VideoCache(QObject):
         for part in self._dir.glob("*.part"):
             try:
                 part.unlink()
-            except OSError:
-                pass
+            except OSError as exc:
+                get_logger().info(f"清理临时文件失败: {part.name} ({exc})")
 
 
 _cache: VideoCache | None = None

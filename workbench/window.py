@@ -24,6 +24,7 @@ from workbench.media_cache import get_video_cache
 from workbench.pages.browser_page import BrowserPage
 from workbench.pages.settings_page import SettingsPage
 from workbench.pages.workbench_page import WorkbenchPage
+from workbench.session import get_session_manager
 from workbench.titlebar import TitleBar
 
 
@@ -81,6 +82,7 @@ class MainWindow(QMainWindow):
         self.add_tab("浏览器", self._browser_page)
         self.add_tab("工作台", self._workbench_page)
         self.add_tab("设置", self._settings_page)
+        self._tabs.setCurrentIndex(0)  # 默认停留在「浏览器」页
 
         self._apply_settings()
 
@@ -120,6 +122,7 @@ class MainWindow(QMainWindow):
         try:
             scheme, packs = snapshot_loader.load_latest()
             self._base_url = snapshot_loader.latest_origin()
+            get_session_manager().configure(self._browser_page.view, self._base_url)
             self._workbench_page.set_items(scheme, packs)
             self._tabs.setCurrentWidget(self._workbench_page)
             self._logger.info(f"从快照加载: {len(packs)} 个题包")
@@ -162,6 +165,7 @@ class MainWindow(QMainWindow):
             self._browser_page.show_status("未解析到题包数据")
             return
         self._base_url = origin
+        get_session_manager().configure(self._browser_page.view, origin)
         self._workbench_page.set_items(scheme, packs)
         self._tabs.setCurrentWidget(self._workbench_page)
         self._browser_page.navigate(loader.TASKS_URL)

@@ -15,6 +15,13 @@ from workbench.core.logger import get_logger
 
 _POLL_INTERVAL_MS = 50
 
+_busy = False
+
+
+def is_busy() -> bool:
+    """True while a bridge request is in flight (used to avoid re-entrant calls)."""
+    return _busy
+
 
 class LoggingWebPage(QWebEnginePage):
     """QWebEnginePage that routes JS console errors into the app logger."""
@@ -111,7 +118,7 @@ def _fetch_starter(
         f"    fetch({json.dumps(url)}, {options})"
         "      .then(function(r){ if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.json(); })"
         "      .then(function(d){"
-        "        if (d && d.code !== undefined && d.code !== 0) { throw new Error('code ' + d.code); }"
+        "        if (d && d.code !== undefined && d.code !== 0) { throw new Error('code ' + d.code + (d.message ? (': ' + d.message) : '')); }"
         "        window.__workbenchResult = JSON.stringify(d);"
         "      })"
         "      .catch(function(e){ window.__workbenchResult = JSON.stringify({__error: String(e)}); });"
@@ -121,18 +128,23 @@ def _fetch_starter(
 
 
 def _run_and_wait(view: QWebEngineView, starter: str, timeout_ms: int) -> dict:
-    run_javascript(view, starter)
+    global _busy
+    _busy = True
+    try:
+        run_javascript(view, starter)
 
-    deadline = time.monotonic() + timeout_ms / 1000.0
-    while True:
-        raw = run_javascript(view, "window.__workbenchResult")
-        if raw:
-            break
-        if time.monotonic() >= deadline:
-            raise RuntimeError("请求超时")
-        QThread.msleep(_POLL_INTERVAL_MS)
+        deadline = time.monotonic() + timeout_ms / 1000.0
+        while True:
+            raw = run_javascript(view, "window.__workbenchResult")
+            if raw:
+                break
+            if time.monotonic() >= deadline:
+                raise RuntimeError("请求超时")
+            QThread.msleep(_POLL_INTERVAL_MS)
 
-    data = json.loads(raw)
-    if isinstance(data, dict) and "__error" in data:
-        raise RuntimeError(data["__error"])
-    return data
+        data = json.loads(raw)
+        if isinstance(data, dict) and "__error" in data:
+            raise RuntimeError(data["__error"])
+        return data
+    finally:
+        _busy = False

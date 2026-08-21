@@ -8,6 +8,7 @@ current session's 错误/异常 lines to a separate file in the root directory.
 
 from __future__ import annotations
 
+import sys
 import threading
 import traceback
 from datetime import datetime
@@ -47,8 +48,8 @@ class AppLogger:
         self._file_path = self._log_dir / f"{datetime.now():%Y%m%d_%H%M%S}.log"
         try:
             self._file_path.touch(exist_ok=True)
-        except OSError:
-            pass
+        except OSError as exc:
+            print(f"[日志] 无法创建日志文件: {exc}", file=sys.stderr)
         self._prune_old_logs()
 
     # -- configuration ----------------------------------------------------
@@ -125,16 +126,16 @@ class AppLogger:
             try:
                 with self._file_path.open("a", encoding="utf-8") as fh:
                     fh.write(line + "\n")
-            except OSError:
-                pass
+            except OSError as exc:
+                print(f"[日志] 写入日志文件失败: {exc}", file=sys.stderr)
 
     def _prune_old_logs(self) -> None:
         files = sorted(self._log_dir.glob("*.log"), key=lambda p: p.name)
         for old in files[: max(0, len(files) - MAX_LOG_FILES)]:
             try:
                 old.unlink()
-            except OSError:
-                pass
+            except OSError as exc:
+                print(f"[日志] 清理旧日志失败: {exc}", file=sys.stderr)
 
     @staticmethod
     def _unique_path(path: Path) -> Path:
