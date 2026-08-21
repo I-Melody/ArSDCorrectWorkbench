@@ -1,0 +1,39 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+
+# ===== 虚拟环境 =====
+venv/
+.venv/
+env/
+ENV/
+
+# ===== PyInstaller 产物 =====
+build/
+dist/
+
+# ===== 运行时生成数据（不纳入版本管理） =====
+log/
+*.log
+错误日志*.txt
+web_analyse_util/snapshots/
+build.bat
+
+# ===== IDE / 编辑器 =====
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ===== 系统 / 操作系统 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== opencode 本地依赖 =====
+.opencode/node_modules/
+.opencode/
