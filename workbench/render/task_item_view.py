@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QHBoxLayout, QWidget
 
 from workbench.core.schema import TaskScheme
@@ -14,9 +13,6 @@ from workbench.render.video_area import VideoArea
 
 
 class TaskItemView(QWidget):
-    save_requested = Signal()
-    submit_requested = Signal()
-
     def __init__(
         self,
         scheme: TaskScheme,
@@ -32,9 +28,6 @@ class TaskItemView(QWidget):
         self._video = VideoArea()
         self._video.segments_changed.connect(self._on_segments_changed)
         self._answers = AnswerPanel(scheme.answer_fields, pack.answers)
-
-        self._answers.save_requested.connect(self.save_requested)
-        self._answers.submit_requested.connect(self.submit_requested)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(8, 8, 8, 8)

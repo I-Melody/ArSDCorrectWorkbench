@@ -16,6 +16,7 @@ from workbench.core.logger import get_logger
 _POLL_INTERVAL_MS = 50
 
 _busy = False
+_token_counter = 0
 
 
 def is_busy() -> bool:
@@ -52,8 +53,7 @@ def fetch_json(view: QWebEngineView, url: str, timeout_ms: int = 30000) -> dict:
     Uses a result variable polled from the renderer instead of relying on
     ``runJavaScript``'s promise return value, which is unreliable in QtWebEngine.
     """
-    starter = _fetch_starter(url, method="GET", timeout_ms=timeout_ms)
-    return _run_and_wait(view, starter, timeout_ms)
+    return _request(view, url, method="GET", timeout_ms=timeout_ms)
 
 
 def post_json(
@@ -67,14 +67,14 @@ def post_json(
     merged_headers = {"Content-Type": "application/json"}
     if headers:
         merged_headers.update(headers)
-    starter = _fetch_starter(
+    return _request(
+        view,
         url,
         method="POST",
         body=json.dumps(payload, ensure_ascii=False),
         headers=merged_headers,
         timeout_ms=timeout_ms,
     )
-    return _run_and_wait(view, starter, timeout_ms)
 
 
 def post_form(
@@ -85,22 +85,47 @@ def post_form(
 ) -> dict:
     """POST a form-encoded body in the page context and return the parsed JSON response."""
     body = "&".join(f"{quote(str(k))}={quote(str(v))}" for k, v in payload.items())
-    starter = _fetch_starter(
+    return _request(
+        view,
         url,
         method="POST",
         body=body,
         headers={"Content-Type": "application/x-www-form-urlencoded"},
         timeout_ms=timeout_ms,
     )
-    return _run_and_wait(view, starter, timeout_ms)
 
 
-def _fetch_starter(
+def _request(
+    view: QWebEngineView,
     url: str,
     method: str,
     body: str | None = None,
     headers: dict[str, str] | None = None,
     timeout_ms: int = 30000,
+) -> dict:
+    """Run one fetch request against a request-unique result slot.
+
+    Each request writes its outcome to a dedicated global variable, so a slow or
+    stale response can never leak into a later request's poll loop.
+    """
+    global _token_counter
+    token = _token_counter
+    _token_counter += 1
+    result_var = f"__workbenchResult_{token}"
+    return _run_and_wait(
+        view,
+        _fetch_starter(url, method, result_var, body, headers),
+        result_var,
+        timeout_ms,
+    )
+
+
+def _fetch_starter(
+    url: str,
+    method: str,
+    result_var: str,
+    body: str | None = None,
+    headers: dict[str, str] | None = None,
 ) -> str:
     body_js = json.dumps(body)
     headers_js = json.dumps(headers or {})
@@ -111,31 +136,35 @@ def _fetch_starter(
     if body is not None:
         options += ",body:" + body_js
     options += "}"
+    slot = "window." + result_var
     return (
         "(function(){"
-        "  window.__workbenchResult = null;"
-        "  try {"
-        f"    fetch({json.dumps(url)}, {options})"
-        "      .then(function(r){ if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.json(); })"
-        "      .then(function(d){"
-        "        if (d && d.code !== undefined && d.code !== 0) { throw new Error('code ' + d.code + (d.message ? (': ' + d.message) : '')); }"
-        "        window.__workbenchResult = JSON.stringify(d);"
-        "      })"
-        "      .catch(function(e){ window.__workbenchResult = JSON.stringify({__error: String(e)}); });"
-        "  } catch (e) { window.__workbenchResult = JSON.stringify({__error: String(e)}); }"
-        "})()"
+        + slot + " = null;"
+        + "try {"
+        + "fetch(" + json.dumps(url) + ", " + options + ")"
+        + ".then(function(r){ if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.json(); })"
+        + ".then(function(d){"
+        + "  if (d && d.code !== undefined && d.code !== 0) { throw new Error('code ' + d.code + (d.message ? (': ' + d.message) : '')); }"
+        + "  " + slot + " = JSON.stringify(d);"
+        + "})"
+        + ".catch(function(e){ " + slot + " = JSON.stringify({__error: String(e)}); });"
+        + "} catch (e) { " + slot + " = JSON.stringify({__error: String(e)}); }"
+        + "})()"
     )
 
 
-def _run_and_wait(view: QWebEngineView, starter: str, timeout_ms: int) -> dict:
+def _run_and_wait(
+    view: QWebEngineView, starter: str, result_var: str, timeout_ms: int
+) -> dict:
     global _busy
     _busy = True
     try:
         run_javascript(view, starter)
 
+        expr = "window." + result_var
         deadline = time.monotonic() + timeout_ms / 1000.0
         while True:
-            raw = run_javascript(view, "window.__workbenchResult")
+            raw = run_javascript(view, expr)
             if raw:
                 break
             if time.monotonic() >= deadline:

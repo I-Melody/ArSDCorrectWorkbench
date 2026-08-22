@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import QPoint, Qt, QUrl, Signal
+from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 
 from workbench.core.logger import get_logger
 from workbench.core.segments import VideoSegment
 from workbench.media_cache import get_video_cache
 from workbench.render.timeline import SegmentBar, TimeAxis
-from workbench.render.waveform import WaveformBar, generate_peaks
+from workbench.render.waveform import WaveformBar
 from workbench.render.waveform_decoder import WaveformDecoder, load_peaks
 
 try:
@@ -28,6 +28,10 @@ if _HAS_MULTIMEDIA:
 
         def __init__(self, parent: QWidget | None = None) -> None:
             super().__init__(parent)
+            # 避免 QVideoWidget 创建原生窗口把子控件/叠加控件盖在下面
+            self.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, False)
+            self.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True)
+
             self._hint = QLabel("点击播放 / 暂停", self)
             self._hint.setObjectName("videoHint")
             self._hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -91,6 +95,27 @@ class VideoArea(QWidget):
         self._player.setVideoOutput(self._video)
         self._video.clicked.connect(self._toggle_play)
 
+        self._reload_button = QPushButton("↻", self)
+        self._reload_button.setObjectName("videoReloadButton")
+        self._reload_button.setFixedSize(64, 64)
+        self._reload_button.setToolTip("重新加载视频")
+        self._reload_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._reload_button.setStyleSheet(
+            "QPushButton {"
+            " background: #2f3440;"
+            " color: #e4e7ec;"
+            " border: 2px solid #4d9de0;"
+            " border-radius: 32px;"
+            " font-size: 28px;"
+            "}"
+            "QPushButton:hover {"
+            " background: #4d9de0;"
+            " color: #ffffff;"
+            "}"
+        )
+        self._reload_button.clicked.connect(self._reload)
+        self._reload_button.hide()
+
         self._timeline = WaveformBar(self)
         self._timeline.seek_requested.connect(self._seek)
 
@@ -122,6 +147,16 @@ class VideoArea(QWidget):
         self._segment_bar.set_segments(segments)
         self._update_effective_duration()
 
+    def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        super().resizeEvent(event)
+        video = getattr(self, "_video", None)
+        button = getattr(self, "_reload_button", None)
+        if video is None or button is None:
+            return
+        center = video.mapTo(self, QPoint(video.width() // 2, video.height() // 2))
+        button.move(center.x() - button.width() // 2, center.y() - button.height() // 2)
+        button.raise_()
+
     def _on_segments_changed(self) -> None:
         self.segments_changed.emit(self._segment_bar.segments())
         self._update_effective_duration()
@@ -141,9 +176,9 @@ class VideoArea(QWidget):
             return
         self._duration_ms = 0
         self._timeline.reset()
-        self._timeline.set_peaks(generate_peaks(url))  # placeholder until real decode
         if not url:
             return
+        self._timeline.set_loading(True)
         if self._cache.is_cached(url):
             self._use_local(str(self._cache.local_path(url)))
         else:
@@ -160,9 +195,17 @@ class VideoArea(QWidget):
     def _on_cache_failed(self, url: str, message: str) -> None:
         if url != self._source:
             return
-        get_logger().error(f"视频缓存失败，回退到在线播放: {message}")
+        get_logger().error(f"视频缓存失败: {message}")
         self._video.set_hint_visible(False)
-        self._player.setSource(QUrl(self._source))
+        self._timeline.set_failure(message)
+        self._reload_button.show()
+        self._reload_button.raise_()
+
+    def _reload(self) -> None:
+        self._reload_button.hide()
+        self._timeline.set_failure(None)
+        if self._source:
+            self.set_source(self._source)
 
     def _use_local(self, local_path: str) -> None:
         get_logger().info(f"使用本地视频: {local_path}")
@@ -174,7 +217,8 @@ class VideoArea(QWidget):
             self._decoder.decode(local_path)
 
     def _on_waveform_failed(self, message: str) -> None:
-        get_logger().info(f"波形解码失败（保留占位波形）: {message}")
+        get_logger().info(f"波形解码失败: {message}")
+        self._timeline.set_loading(False)
 
     def _seek(self, fraction: float) -> None:
         if self._duration_ms > 0:

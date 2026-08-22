@@ -1,43 +1,26 @@
-"""波形图进度条: waveform background + playhead + click/drag seek."""
+"""波形图进度条: waveform background + playhead + click/drag seek.
+
+视频 / 波形尚未就绪时，不显示占位波形，改为从右向左滚动的加载提示文字。
+"""
 
 from __future__ import annotations
 
-import math
-import random
-import zlib
-
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtCore import QTimer, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from workbench import theme
 
-DEFAULT_PEAK_COUNT = 400
+LOADING_TEXT = "波形图加载中 视频加载中 "
+LOADING_EN_TEXT = "LOADING "
+ERROR_EN_TEXT = "ERROR "
+_LOADING_TICK_MS = 30
+_LOADING_SCROLL_PX = 2
+_MAIN_FONT_RATIO = 0.6
+_EN_FONT_RATIO = 0.15
+_EN_BAND_CENTER = 0.075  # 上下 LOADING 条带中心（15% 高度的一半）
 
-
-def generate_peaks(source: str, count: int = DEFAULT_PEAK_COUNT) -> list[float]:
-    """Deterministic per-video waveform envelope (0..1 amplitude).
-
-    The platform exposes no waveform samples, so peaks are synthesised from a
-    stable seed derived from the source URL — each video gets a distinct, stable
-    waveform that looks like an audio amplitude envelope.
-    """
-    if not source:
-        return []
-    rng = random.Random(zlib.crc32(source.encode("utf-8")))
-    control_count = max(2, count // 16)
-    control = [rng.random() for _ in range(control_count)]
-
-    peaks: list[float] = []
-    for i in range(count):
-        t = (i / max(1, count - 1)) * (control_count - 1)
-        i0 = int(t)
-        frac = t - i0
-        i1 = min(i0 + 1, control_count - 1)
-        value = control[i0] * (1.0 - frac) + control[i1] * frac
-        # lift the floor so the strip always reads as "audio", never flat/empty
-        peaks.append(0.18 + 0.82 * value)
-    return peaks
+FAILURE_TITLE = "视频缓存失败"
 
 
 class WaveformBar(QWidget):
@@ -54,12 +37,22 @@ class WaveformBar(QWidget):
         self._peaks: list[float] = []
         self._position = 0.0
         self._dragging = False
+        self._loading = False
+        self._failure: str | None = None
+        self._status_text = LOADING_TEXT
+        self._scroll_offset = 0.0
         self.setFixedHeight(64)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        self._loading_timer = QTimer(self)
+        self._loading_timer.setInterval(_LOADING_TICK_MS)
+        self._loading_timer.timeout.connect(self._on_loading_tick)
 
     # -- data -------------------------------------------------------------
 
     def set_peaks(self, peaks: list[float]) -> None:
+        self.set_loading(False)
+        self._failure = None
         self._peaks = list(peaks)
         self.update()
 
@@ -70,8 +63,40 @@ class WaveformBar(QWidget):
         self.update()
 
     def reset(self) -> None:
+        self.set_loading(False)
+        self._failure = None
         self._peaks = []
         self._position = 0.0
+        self.update()
+
+    def set_loading(self, loading: bool) -> None:
+        """Show (or hide) the right-to-left scrolling loading text."""
+        if loading == self._loading:
+            return
+        self._loading = loading
+        if loading:
+            self._failure = None
+            self._status_text = LOADING_TEXT
+            self._scroll_offset = 0.0
+            self._loading_timer.start()
+        else:
+            self._loading_timer.stop()
+        self.update()
+
+    def set_failure(self, message: str | None) -> None:
+        """Show (or clear) the scrolling failure text in place of the loading text."""
+        self._failure = message
+        if message is not None:
+            self._loading = False
+            self._status_text = f"{FAILURE_TITLE} {message.upper()} "
+            self._scroll_offset = 0.0
+            self._loading_timer.start()
+        else:
+            self._loading_timer.stop()
+        self.update()
+
+    def _on_loading_tick(self) -> None:
+        self._scroll_offset += _LOADING_SCROLL_PX
         self.update()
 
     # -- interaction ------------------------------------------------------
@@ -106,9 +131,53 @@ class WaveformBar(QWidget):
     def paintEvent(self, event) -> None:  # noqa: N802 (Qt override)
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor(theme.SURFACE))
+        if self._loading or self._failure is not None:
+            self._paint_status(painter)
+            return
         self._paint_waveform(painter)
         self._paint_played_tint(painter)
         self._paint_playhead(painter)
+
+    def _paint_status(self, painter: QPainter) -> None:
+        height = self.height()
+        failure = self._failure is not None
+
+        en_font = QFont("SimHei")
+        en_font.setBold(True)
+        en_font.setPixelSize(max(1, int(height * _EN_FONT_RATIO)))
+
+        main_font = QFont("SimHei")
+        main_font.setBold(True)
+        main_font.setPixelSize(max(1, int(height * _MAIN_FONT_RATIO)))
+
+        en_text = ERROR_EN_TEXT if failure else LOADING_EN_TEXT
+        color = QColor(theme.DANGER) if failure else QColor(theme.TEXT_MUTED)
+
+        painter.setPen(color)
+        self._paint_scroll_text(painter, en_font, en_text, height * _EN_BAND_CENTER, reverse=True)
+        self._paint_scroll_text(painter, en_font, en_text, height * (1.0 - _EN_BAND_CENTER), reverse=True)
+        self._paint_scroll_text(painter, main_font, self._status_text, height * 0.5, reverse=False)
+
+    def _paint_scroll_text(
+        self,
+        painter: QPainter,
+        font: QFont,
+        text: str,
+        center_y: float,
+        reverse: bool,
+    ) -> None:
+        painter.setFont(font)
+        metrics = QFontMetrics(font)
+        text_width = metrics.horizontalAdvance(text)
+        if text_width <= 0:
+            return
+        baseline = int(center_y + (metrics.ascent() - metrics.descent()) / 2)
+        offset = self._scroll_offset % text_width
+        start = -text_width + offset if reverse else -offset
+        x = int(start)
+        while x < self.width():
+            painter.drawText(x, baseline, text)
+            x += text_width
 
     def _paint_waveform(self, painter: QPainter) -> None:
         width = self.width()

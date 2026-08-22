@@ -234,6 +234,16 @@ QCheckBox::indicator:checked {{
     background: {SURFACE_HOVER};
     color: {TEXT_MUTED};
 }}
+#saveButton[error="true"], #submitButton[error="true"] {{
+    background: {DANGER};
+    color: #ffffff;
+}}
+#actionMessage {{
+    color: {TEXT_MUTED};
+}}
+#actionMessage[error="true"] {{
+    color: {DANGER};
+}}
 
 #browserStatus {{
     color: {TEXT_MUTED};

@@ -9,6 +9,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import (
     QMainWindow,
+    QMessageBox,
     QSizeGrip,
     QTabWidget,
     QVBoxLayout,
@@ -172,31 +173,50 @@ class MainWindow(QMainWindow):
         self._logger.info(f"解析任务 {subtask_id}: {len(packs)} 个题包")
 
     def _save_all(self) -> None:
+        page = self._workbench_page
+        page.set_saving(True)
         try:
             count = self._persist_all()
+            page.set_saving(False)
             if count:
                 stamp = datetime.now().strftime("%H:%M:%S")
-                self._workbench_page.show_status(f"已保存 {count} 个题目（{stamp}）")
+                message = f"已保存 {count} 个题目（{stamp}）"
             else:
-                self._workbench_page.show_status("没有可保存的题目")
+                message = "没有可保存的题目"
+            page.show_action_message(message)
+            page.show_status(message)
         except Exception as exc:
             self._logger.exception("保存答案失败", exc_info=sys.exc_info())
-            self._workbench_page.show_status(f"保存失败: {exc}")
+            page.set_saving(False, error=True)
+            message = f"保存失败: {exc}"
+            page.show_action_message(message, error=True)
+            page.show_status(message)
+            self._show_error("保存失败", str(exc))
 
     def _submit_all(self) -> None:
+        page = self._workbench_page
+        page.set_submitting(True)
         try:
             count = self._persist_all()
             packs = self._workbench_page.packs()
             if not packs:
-                self._workbench_page.show_status("没有可提交的题目")
+                page.set_submitting(False)
+                page.show_status("没有可提交的题目")
                 return
             writer.commit_task(self._browser_page.view, self._base_url, packs[0])
             self._logger.info(f"提交任务 {packs[0].subtask_id or packs[0].data_id}")
+            page.set_submitting(False)
             stamp = datetime.now().strftime("%H:%M:%S")
-            self._workbench_page.show_status(f"已保存 {count} 个题目并提交（{stamp}）")
+            message = f"已保存 {count} 个题目并提交（{stamp}）"
+            page.show_action_message(message)
+            page.show_status(message)
         except Exception as exc:
             self._logger.exception("提交任务失败", exc_info=sys.exc_info())
-            self._workbench_page.show_status(f"提交失败: {exc}")
+            page.set_submitting(False, error=True)
+            message = f"提交失败: {exc}"
+            page.show_action_message(message, error=True)
+            page.show_status(message)
+            self._show_error("提交失败", str(exc))
 
     def _persist_all(self) -> int:
         """Save every 题目's current edits; returns the number of saved items."""
@@ -204,13 +224,24 @@ class MainWindow(QMainWindow):
         items = self._workbench_page.all_items()
         if scheme is None or not items:
             return 0
+        saved = 0
         for pack, answers in items:
-            mark_result = writer.save_answer(
-                self._browser_page.view, self._base_url, scheme, pack, answers
-            )
+            try:
+                mark_result = writer.save_answer(
+                    self._browser_page.view, self._base_url, scheme, pack, answers
+                )
+            except Exception as exc:
+                raise RuntimeError(
+                    f"第 {saved + 1}/{len(items)} 个题目保存失败"
+                    f"（已保存 {saved} 个）: {exc}"
+                ) from exc
             pack.answers = {entry["title"]: entry["value"] for entry in mark_result}
+            saved += 1
         self._logger.info(f"保存全部题目: {len(items)} 个")
-        return len(items)
+        return saved
+
+    def _show_error(self, title: str, message: str) -> None:
+        QMessageBox.critical(self, title, message)
 
     def _save_error_log(self) -> None:
         try:
