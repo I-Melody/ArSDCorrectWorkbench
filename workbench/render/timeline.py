@@ -117,6 +117,9 @@ class SegmentDialog(QDialog):
 
         self._speaker_combo = QComboBox(self)
         self._speaker_combo.setEditable(True)
+        completer = self._speaker_combo.completer()
+        if completer is not None:
+            completer.setCaseSensitivity(Qt.CaseSensitivity.CaseSensitive)
         for name in speakers:
             self._speaker_combo.addItem(name)
         if speaker:

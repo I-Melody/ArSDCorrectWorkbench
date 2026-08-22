@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -17,6 +18,10 @@ from workbench.core.visual_features import (
     AGES,
     APPEARANCE_PRESETS,
     GENDERS,
+    HARMONY_AGES,
+    HARMONY_APPEARANCES,
+    HARMONY_GENDERS,
+    KIND_HARMONY,
     KINDS,
     VisualFeatureEntry,
     format_entries,
@@ -28,30 +33,31 @@ from workbench.core.visual_features import (
 
 
 class VisualFeatureDialog(QDialog):
-    """新增一条说话人/唱歌人记录：类型、外貌特征、年龄、性别。"""
+    """新增一条说话人/唱歌人/和声记录：类型、外貌特征、年龄、性别。
+
+    「和声」以类型下方的独立开关呈现；勾选后切换为和声专属选项，类型下拉保持原样。
+    """
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("添加说话人 / 唱歌人")
+        self.setWindowTitle("添加说话人 / 唱歌人 / 和声")
         self.setModal(True)
 
         self._kind_combo = QComboBox(self)
         self._kind_combo.addItems(KINDS)
 
+        self._harmony_check = QCheckBox("和声", self)
+
         self._appearance_combo = QComboBox(self)
         self._appearance_combo.setEditable(True)
-        for preset in APPEARANCE_PRESETS:
-            self._appearance_combo.addItem(preset)
-        self._appearance_combo.setCurrentText("")
 
         self._age_combo = QComboBox(self)
-        self._age_combo.addItems(AGES)
 
         self._gender_combo = QComboBox(self)
-        self._gender_combo.addItems(GENDERS)
 
         form = QFormLayout(self)
         form.addRow("类型", self._kind_combo)
+        form.addRow("", self._harmony_check)
         form.addRow("外貌特征", self._appearance_combo)
         form.addRow("年龄", self._age_combo)
         form.addRow("性别", self._gender_combo)
@@ -64,13 +70,37 @@ class VisualFeatureDialog(QDialog):
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
+        self._kind_combo.currentTextChanged.connect(self._refresh_options)
+        self._harmony_check.toggled.connect(self._refresh_options)
+        self._refresh_options()
+
     def result(self) -> tuple[str, str, str, str]:
+        kind = (
+            KIND_HARMONY
+            if self._harmony_check.isChecked()
+            else self._kind_combo.currentText()
+        )
         return (
-            self._kind_combo.currentText(),
+            kind,
             self._appearance_combo.currentText().strip(),
             self._age_combo.currentText(),
             self._gender_combo.currentText(),
         )
+
+    def _refresh_options(self) -> None:
+        is_harmony = self._harmony_check.isChecked()
+
+        self._appearance_combo.clear()
+        self._appearance_combo.addItems(
+            HARMONY_APPEARANCES if is_harmony else APPEARANCE_PRESETS
+        )
+        self._appearance_combo.setCurrentText("")
+
+        self._age_combo.clear()
+        self._age_combo.addItems(HARMONY_AGES if is_harmony else AGES)
+
+        self._gender_combo.clear()
+        self._gender_combo.addItems(HARMONY_GENDERS if is_harmony else GENDERS)
 
 
 class VisualFeatureEditor(QWidget):
