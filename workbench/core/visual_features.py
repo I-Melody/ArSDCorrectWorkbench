@@ -16,7 +16,6 @@ from dataclasses import dataclass
 
 KIND_SPEAKER = "说话人"
 KIND_SINGER = "唱歌人"
-KIND_HARMONY = "和声"
 KINDS = (KIND_SPEAKER, KIND_SINGER)
 
 AGES = ("儿童", "少年", "青年", "中年", "老年")
@@ -30,7 +29,7 @@ HARMONY_GENDERS = ("男性和声", "女性和声", "男女都有", "无法确定
 VISUAL_FEATURE_LABEL = "视觉特征"
 INDENT = "    "
 
-_HEADER_RE = re.compile(r"^(说话人|唱歌人|和声)(\d+):\s*$")
+_HEADER_RE = re.compile(r"^(说话人|唱歌人)(\d+):\s*$")
 
 
 @dataclass
@@ -110,7 +109,7 @@ def format_entries(entries: list[VisualFeatureEntry]) -> str:
 
 
 def sort_entries(entries: list[VisualFeatureEntry]) -> list[VisualFeatureEntry]:
-    order = {KIND_SPEAKER: 0, KIND_SINGER: 1, KIND_HARMONY: 2}
+    order = {KIND_SPEAKER: 0, KIND_SINGER: 1}
     return sorted(entries, key=lambda e: (order.get(e.kind, 9), e.index))
 
 

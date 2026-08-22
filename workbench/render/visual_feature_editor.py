@@ -21,7 +21,6 @@ from workbench.core.visual_features import (
     HARMONY_AGES,
     HARMONY_APPEARANCES,
     HARMONY_GENDERS,
-    KIND_HARMONY,
     KINDS,
     VisualFeatureEntry,
     format_entries,
@@ -33,14 +32,15 @@ from workbench.core.visual_features import (
 
 
 class VisualFeatureDialog(QDialog):
-    """新增一条说话人/唱歌人/和声记录：类型、外貌特征、年龄、性别。
+    """新增一条说话人/唱歌人记录：类型、外貌特征、年龄、性别。
 
-    「和声」以类型下方的独立开关呈现；勾选后切换为和声专属选项，类型下拉保持原样。
+    「和声」以类型下方的独立开关呈现；勾选后仅切换外貌特征/年龄/性别为
+    和声专属选项，不影响类型（说话人/唱歌人）。
     """
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("添加说话人 / 唱歌人 / 和声")
+        self.setWindowTitle("添加说话人 / 唱歌人")
         self.setModal(True)
 
         self._kind_combo = QComboBox(self)
@@ -75,13 +75,8 @@ class VisualFeatureDialog(QDialog):
         self._refresh_options()
 
     def result(self) -> tuple[str, str, str, str]:
-        kind = (
-            KIND_HARMONY
-            if self._harmony_check.isChecked()
-            else self._kind_combo.currentText()
-        )
         return (
-            kind,
+            self._kind_combo.currentText(),
             self._appearance_combo.currentText().strip(),
             self._age_combo.currentText(),
             self._gender_combo.currentText(),
