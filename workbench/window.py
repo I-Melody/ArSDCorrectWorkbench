@@ -184,13 +184,11 @@ class MainWindow(QMainWindow):
             else:
                 message = "没有可保存的题目"
             page.show_action_message(message)
-            page.show_status(message)
         except Exception as exc:
             self._logger.exception("保存答案失败", exc_info=sys.exc_info())
             page.set_saving(False, error=True)
             message = f"保存失败: {exc}"
             page.show_action_message(message, error=True)
-            page.show_status(message)
             self._show_error("保存失败", str(exc))
 
     def _submit_all(self) -> None:
@@ -201,7 +199,7 @@ class MainWindow(QMainWindow):
             packs = self._workbench_page.packs()
             if not packs:
                 page.set_submitting(False)
-                page.show_status("没有可提交的题目")
+                page.show_action_message("没有可提交的题目")
                 return
             writer.commit_task(self._browser_page.view, self._base_url, packs[0])
             self._logger.info(f"提交任务 {packs[0].subtask_id or packs[0].data_id}")
@@ -209,13 +207,11 @@ class MainWindow(QMainWindow):
             stamp = datetime.now().strftime("%H:%M:%S")
             message = f"已保存 {count} 个题目并提交（{stamp}）"
             page.show_action_message(message)
-            page.show_status(message)
         except Exception as exc:
             self._logger.exception("提交任务失败", exc_info=sys.exc_info())
             page.set_submitting(False, error=True)
             message = f"提交失败: {exc}"
             page.show_action_message(message, error=True)
-            page.show_status(message)
             self._show_error("提交失败", str(exc))
 
     def _persist_all(self) -> int:

@@ -58,17 +58,12 @@ class WorkbenchPage(QWidget):
         button_bar.addWidget(self._save_button)
         button_bar.addWidget(self._submit_button)
 
-        self._status = QLabel("", self)
-        self._status.setObjectName("workbenchStatus")
-        self._status.setWordWrap(True)
-
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self._tabs, 1)
         layout.addWidget(self._empty)
         layout.addLayout(button_bar)
-        layout.addWidget(self._status)
 
         self._tabs.hide()
 
@@ -90,9 +85,6 @@ class WorkbenchPage(QWidget):
         self._tabs.setVisible(has_items)
         self._empty.setVisible(not has_items)
         self._on_tab_changed(self._tabs.currentIndex())
-
-    def show_status(self, message: str) -> None:
-        self._status.setText(message)
 
     def set_saving(self, busy: bool, error: bool = False) -> None:
         self._set_action_state(self._save_button, "保存", busy, error)

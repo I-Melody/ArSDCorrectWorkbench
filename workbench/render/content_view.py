@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QLabel, QTextEdit, QVBoxLayout, QWidget
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QLabel, QPushButton, QTextEdit, QVBoxLayout, QWidget
 
 from workbench.core.schema import ContentField
 
+ORGANIZE_FIELD_LABEL = "SD复核原因"
+
 
 class ContentView(QWidget):
+    organize_requested = Signal()
+
     def __init__(
         self,
         fields: tuple[ContentField, ...],
@@ -37,4 +42,11 @@ class ContentView(QWidget):
 
         block_layout.addWidget(title)
         block_layout.addWidget(body, 1)
+
+        if field.label == ORGANIZE_FIELD_LABEL:
+            button = QPushButton("整理标签", block)
+            button.setObjectName("organizeButton")
+            button.clicked.connect(self.organize_requested.emit)
+            block_layout.addWidget(button)
+
         return block

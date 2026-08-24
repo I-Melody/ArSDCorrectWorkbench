@@ -6,7 +6,7 @@ from PySide6.QtCore import QPoint, Qt, QUrl, Signal
 from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 
 from workbench.core.logger import get_logger
-from workbench.core.segments import VideoSegment
+from workbench.core.segments import VideoSegment, organize_speakers as _organize_speakers
 from workbench.media_cache import get_video_cache
 from workbench.render.timeline import SegmentBar, TimeAxis
 from workbench.render.waveform import WaveformBar
@@ -146,6 +146,12 @@ class VideoArea(QWidget):
     def set_segments(self, segments: list[VideoSegment]) -> None:
         self._segment_bar.set_segments(segments)
         self._update_effective_duration()
+
+    def organize_speakers(self) -> None:
+        """Normalize/renumber speaker names and persist via ``segments_changed``."""
+        _organize_speakers(self._segment_bar.segments())
+        self._segment_bar.refresh_speakers()
+        self._on_segments_changed()
 
     def resizeEvent(self, event) -> None:  # noqa: N802 (Qt override)
         super().resizeEvent(event)

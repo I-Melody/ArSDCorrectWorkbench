@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QRadioButton,
     QScrollArea,
     QTextEdit,
@@ -26,6 +27,9 @@ from workbench.core.schema import (
 )
 from workbench.core.visual_features import VISUAL_FEATURE_LABEL
 from workbench.render.visual_feature_editor import VisualFeatureEditor
+
+WASTE_REASON_LABEL = "废弃请表明原因"
+WASTE_REASON_PRESETS = ("仅背景音乐", "视频无声音")
 
 
 def _first_string(value: object) -> str:
@@ -108,6 +112,7 @@ class FieldWidget(QWidget):
         title: str,
         required: bool,
         control: QWidget,
+        extra: QWidget | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -118,6 +123,8 @@ class FieldWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
         layout.addWidget(label)
+        if extra is not None:
+            layout.addWidget(extra)
         layout.addWidget(control)
 
 
@@ -152,7 +159,8 @@ class AnswerPanel(QWidget):
             if field.component_name == COMPONENT_VIDEO_SEGMENT:
                 continue
             control = self._build_control(field)
-            widget = FieldWidget(field.label, field.required, control)
+            extra = self._build_extra(field, control)
+            widget = FieldWidget(field.label, field.required, control, extra)
             self._field_widgets[field.field_id] = widget
             layout.addWidget(widget)
 
@@ -212,6 +220,25 @@ class AnswerPanel(QWidget):
         edit.setMaximumHeight(160)
         self._input_edits[field.field_id] = edit
         return edit
+
+    def _build_extra(self, field: AnswerField, control: QWidget) -> QWidget | None:
+        """Quick-fill buttons for the 废弃 reason input, inserted between title and input."""
+        if field.label != WASTE_REASON_LABEL or not isinstance(control, QTextEdit):
+            return None
+
+        bar = QWidget(self)
+        bar_layout = QHBoxLayout(bar)
+        bar_layout.setContentsMargins(0, 0, 0, 0)
+        bar_layout.setSpacing(8)
+        for text in WASTE_REASON_PRESETS:
+            button = QPushButton(text, bar)
+            button.setObjectName("wasteReasonPreset")
+            button.clicked.connect(
+                lambda _checked=False, t=text, edit=control: edit.setPlainText(t)
+            )
+            bar_layout.addWidget(button)
+        bar_layout.addStretch(1)
+        return bar
 
     def _apply_initial_values(
         self, fields: tuple[AnswerField, ...], values: dict[str, object]

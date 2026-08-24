@@ -2,11 +2,24 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
 from workbench.core.schema import COMPONENT_VIDEO_SEGMENT, TaskScheme
 from workbench.core.taskpack import TaskPack
+
+_SPEAKER_NAME_RE = re.compile(r"^([A-Za-z]+)_(\d+)$")
+SPEAKER_KINDS = ("SPEAKER", "SINGER")
+
+
+def speaker_sort_key(speaker: str) -> tuple[int, int, str]:
+    """标签行排序键：先 SPEAKER 后 SINGER，其余靠后；同类型内按编号升序。"""
+    name = (speaker or "").strip().upper()
+    match = _SPEAKER_NAME_RE.match(name)
+    if match and match.group(1) in SPEAKER_KINDS:
+        return (SPEAKER_KINDS.index(match.group(1)), int(match.group(2)), name)
+    return (len(SPEAKER_KINDS), 0, name)
 
 
 @dataclass
@@ -134,3 +147,40 @@ def _set_speaker(item: dict, speaker: str) -> None:
             answer["value"] = speaker
             return
     answers.append({"title": "对话人", "value": speaker})
+
+
+def organize_speakers(segments: list[VideoSegment]) -> None:
+    """就地规范化并重排片段说话人名称。
+
+    1. 小写英文全部转为大写。
+    2. 编号为一位数时补零为两位（``SPEAKER_1`` → ``SPEAKER_01``）。
+    3. 编号以 ``00`` 开头时从 ``01`` 起重新顺延（由第 4 步重排一并完成）。
+    4. 每种类型（SPEAKER / SINGER）独立地按其首个片段的最早出现时间排序，
+       并从 ``01`` 起重新编号；非 SPEAKER/SINGER 名称仅转大写、不重排。
+    """
+    if not segments:
+        return
+
+    normalized: list[tuple[str, str | None]] = []
+    for segment in segments:
+        name = (segment.speaker or "").strip().upper()
+        kind: str | None = None
+        match = _SPEAKER_NAME_RE.match(name)
+        if match and match.group(1) in SPEAKER_KINDS:
+            kind = match.group(1)
+            name = f"{kind}_{int(match.group(2)):02d}"
+        normalized.append((name, kind))
+
+    mapping: dict[str, str] = {}
+    for kind in SPEAKER_KINDS:
+        earliest: dict[str, int] = {}
+        for segment, (name, seg_kind) in zip(segments, normalized):
+            if seg_kind != kind:
+                continue
+            start = segment.start_ms
+            earliest[name] = start if name not in earliest else min(earliest[name], start)
+        for index, name in enumerate(sorted(earliest, key=lambda n: earliest[n]), 1):
+            mapping[name] = f"{kind}_{index:02d}"
+
+    for segment, (name, kind) in zip(segments, normalized):
+        segment.speaker = mapping[name] if kind is not None else name

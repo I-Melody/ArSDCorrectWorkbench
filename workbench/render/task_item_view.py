@@ -25,6 +25,7 @@ class TaskItemView(QWidget):
         self._video_loaded = False
 
         self._content = ContentView(scheme.content_fields, pack.content)
+        self._content.organize_requested.connect(self._organize_speakers)
         self._video = VideoArea()
         self._video.segments_changed.connect(self._on_segments_changed)
         self._answers = AnswerPanel(scheme.answer_fields, pack.answers)
@@ -51,3 +52,7 @@ class TaskItemView(QWidget):
 
     def _on_segments_changed(self, segments: list) -> None:
         apply_segments(self._scheme, self._pack, segments)
+
+    def _organize_speakers(self) -> None:
+        self.ensure_video_loaded()
+        self._video.organize_speakers()

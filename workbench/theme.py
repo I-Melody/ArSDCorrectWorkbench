@@ -161,12 +161,6 @@ QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{
     color: {TEXT_MUTED};
     font-size: 15px;
 }}
-#workbenchStatus {{
-    color: {TEXT_MUTED};
-    padding: 4px 10px;
-    border-top: 1px solid {BORDER};
-    background: {WINDOW_BG};
-}}
 #workbenchTabs QTabBar::tab {{
     background: {SURFACE};
     color: {TEXT_MUTED};
